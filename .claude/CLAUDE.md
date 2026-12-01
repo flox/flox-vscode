@@ -248,6 +248,15 @@ npm run test:integration
 SKIP_FLOX_TESTS=1 npm run test:integration
 ```
 
+### Tests that resolve packages need a FloxHub credential
+
+The Flox Catalog rejects unauthenticated package resolution, so any test that
+runs `flox install` needs either `flox auth login` or `FLOX_FLOXHUB_TOKEN`.
+Those tests guard themselves with `requireCatalogResolution` from
+`src/test/support/catalog.ts` and report as pending without a credential; they
+do not fail. Tests that only run `flox init`, `flox search`, or activate an
+already-locked environment resolve nothing and must not use the guard.
+
 ### Test File Structure
 
 ```

@@ -21,6 +21,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
 import { execSync } from 'child_process';
+import { requireCatalogResolution } from '../support/catalog';
 
 suite('Flox CLI Integration Tests', function() {
   // These tests can be slow - set generous timeout
@@ -129,7 +130,12 @@ suite('Flox CLI Integration Tests', function() {
   });
 
   suite('Package Installation', function() {
-    setup(function() {
+    setup(async function() {
+      // Every test here installs a package, which the Flox Catalog refuses
+      // without a FloxHub credential.
+      if (!await requireCatalogResolution(this)) {
+        return;
+      }
       // Each test in this suite needs an initialized environment
       flox('init');
     });
@@ -181,7 +187,11 @@ suite('Flox CLI Integration Tests', function() {
   });
 
   suite('Environment Activation', function() {
-    setup(function() {
+    setup(async function() {
+      // The fixture installs `hello`, which needs catalog resolution.
+      if (!await requireCatalogResolution(this)) {
+        return;
+      }
       flox('init');
       flox('install hello');
     });
@@ -230,7 +240,12 @@ suite('Flox CLI Integration Tests', function() {
   });
 
   suite('Manifest Changes', function() {
-    setup(function() {
+    setup(async function() {
+      // Both tests resolve `hello`, one by editing the manifest and
+      // activating, the other by installing it.
+      if (!await requireCatalogResolution(this)) {
+        return;
+      }
       flox('init');
     });
 
@@ -328,6 +343,11 @@ suite('Flox CLI Integration Tests', function() {
 
   suite('Full Workflow', function() {
     test('complete user journey: init -> install -> activate -> use', async function() {
+      // Step 2 below installs a package, which needs catalog resolution.
+      if (!await requireCatalogResolution(this)) {
+        return;
+      }
+
       // Step 1: Initialize environment
       flox('init');
       assert.ok(
