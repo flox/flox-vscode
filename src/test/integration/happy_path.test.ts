@@ -27,6 +27,7 @@ import * as path from 'path';
 import { promisify } from 'util';
 import { execFile } from 'child_process';
 import { PackageItem } from '../../view';
+import { requireCatalogResolution } from '../support/catalog';
 
 const execFileAsync = promisify(execFile);
 
@@ -195,6 +196,12 @@ suite('Happy Path Integration Tests', () => {
 
   test('Complete activation lifecycle', async function() {
     this.timeout(120000); // 2 minutes
+
+    // STEP 3 below runs `flox install hello`, which the Flox Catalog refuses
+    // without a FloxHub credential. The rest of this suite resolves nothing.
+    if (!await requireCatalogResolution(this)) {
+      return;
+    }
 
     console.log('\n🧪 Starting complete activation lifecycle test...\n');
 

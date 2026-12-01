@@ -15,20 +15,12 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { promisify } from 'util';
 import { execFile } from 'child_process';
+import { requireCatalogResolution } from '../support/catalog';
 
 const execFileAsync = promisify(execFile);
 
 suite('MCP Install Integration Tests', () => {
   let workspaceDir: string;
-
-  async function isFloxInstalled(): Promise<boolean> {
-    try {
-      await execFileAsync('flox', ['--version'], { timeout: 5000 });
-      return true;
-    } catch {
-      return false;
-    }
-  }
 
   async function waitFor(
     condition: () => boolean | Promise<boolean>,
@@ -47,18 +39,9 @@ suite('MCP Install Integration Tests', () => {
   setup(async function() {
     console.log('📁 Using workspace:', vscode.workspace.workspaceFolders?.[0]?.uri.fsPath);
 
-    // Skip if SKIP_FLOX_TESTS is set
-    if (process.env.SKIP_FLOX_TESTS) {
-      console.log('⊘ Skipping MCP install tests - SKIP_FLOX_TESTS is set');
-      this.skip();
-      return;
-    }
-
-    // Skip if Flox not installed
-    const floxInstalled = await isFloxInstalled();
-    if (!floxInstalled) {
-      console.log('⊘ Skipping MCP install tests - Flox CLI not found');
-      this.skip();
+    // Both tests run `flox install flox/flox-mcp-server`, which the Flox
+    // Catalog refuses without a FloxHub credential.
+    if (!await requireCatalogResolution(this)) {
       return;
     }
 
@@ -80,7 +63,9 @@ suite('MCP Install Integration Tests', () => {
   });
 
   teardown(async function() {
-    if (process.env.SKIP_FLOX_TESTS) { return; }
+    // `setup` leaves `workspaceDir` unset whenever it skipped, for any of its
+    // reasons: there is nothing to clean up and nothing to join a path from.
+    if (!workspaceDir) { return; }
 
     console.log('🗑️  Teardown floxDir:', path.join(workspaceDir, '.flox'));
     // Clean up .flox directory

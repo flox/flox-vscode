@@ -73,13 +73,34 @@ jobs:
         with:
           command: "npm run compile"
 
+      # The Flox Catalog rejects unauthenticated package resolution, so every
+      # test that runs `flox install` needs a FloxHub token. The token lives in
+      # the MANAGED_FLOXHUB_FLOXHUB_TOKEN organisation secret, whose visibility
+      # is "selected"; until an organisation owner adds flox-vscode to that
+      # secret's repository list it expands to an empty string here and those
+      # tests report as pending rather than failing. Nothing below changes when
+      # the secret is granted.
+      - name: "Report FloxHub credential state"
+        env:
+          FLOX_FLOXHUB_TOKEN: "${{ secrets.MANAGED_FLOXHUB_FLOXHUB_TOKEN }}"
+        run: |
+          if [ -n "$FLOX_FLOXHUB_TOKEN" ]; then
+            echo "FloxHub token present: tests that resolve packages will run."
+          else
+            echo "::warning title=No FloxHub token::Tests that run 'flox install' are skipped because the Flox Catalog rejects unauthenticated package resolution. Add flox-vscode to the repository list of the MANAGED_FLOXHUB_FLOXHUB_TOKEN organisation secret to restore them."
+          fi
+
       - name: "Test on MacOS"
         if: ${{ matrix.os == 'macos-latest' }}
+        env:
+          FLOX_FLOXHUB_TOKEN: "${{ secrets.MANAGED_FLOXHUB_FLOXHUB_TOKEN }}"
         run: |
           npm run test
 
       - name: "Test on Linux"
         if: ${{ matrix.os == 'ubuntu-latest' }}
+        env:
+          FLOX_FLOXHUB_TOKEN: "${{ secrets.MANAGED_FLOXHUB_FLOXHUB_TOKEN }}"
         run: |
           xvfb-run -a npm test
 
