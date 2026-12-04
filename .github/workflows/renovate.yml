@@ -65,7 +65,7 @@ jobs:
           show-progress: false
 
       - name: "Self-hosted Renovate"
-        uses: "renovatebot/github-action@22e0a16091fc706b04affe6ae53d5e3358ac4023" # v46.1.19
+        uses: "renovatebot/github-action@1376d90bcd3a4d4e7393ae762eea56ac684aee38" # v48.0.0
         env:
           LOG_LEVEL: "${{ inputs.logLevel || 'info' }}"
           RENOVATE_PLATFORM: "github"
