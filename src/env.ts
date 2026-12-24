@@ -448,6 +448,16 @@ export default class Env implements vscode.Disposable {
     return Array.from(serviceNames);
   }
 
+  /**
+   * Get the command of a service, preferring manifest.toml over the lock.
+   */
+  getServiceCommand(serviceName: string): string | undefined {
+    const service =
+      this.tomlManifest?.services?.[serviceName] ??
+      this.manifest?.manifest?.services?.[serviceName];
+    return service?.command;
+  }
+
   getAutoStartEnabled(): boolean {
     return !!(
       this.tomlManifest?.services?.['auto-start'] ??

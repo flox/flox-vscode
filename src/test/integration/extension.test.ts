@@ -24,6 +24,8 @@
  */
 
 import * as assert from 'assert';
+import * as fs from 'fs';
+import * as path from 'path';
 import * as vscode from 'vscode';
 
 suite('Extension Integration Tests', () => {
@@ -210,6 +212,86 @@ suite('Extension Integration Tests', () => {
           `Command ${cmd} should be registered`
         );
       }
+    });
+  });
+
+  /**
+   * Service Picker Tests
+   *
+   * Without an argument (command palette), the service commands ask which
+   * service to use. The list comes from manifest.toml and manifest.lock.
+   */
+  suite('Service Picker', () => {
+    const originalShowQuickPick = vscode.window.showQuickPick;
+    const web = { command: 'python3 -m http.server' };
+    // "worker" is not locked yet
+    const lock = JSON.stringify({
+      'lockfile-version': 1,
+      manifest: { version: 1, services: { 'auto-start': true, web } },
+      packages: [],
+    });
+    let floxDir: string;
+    let shownItems: vscode.QuickPickItem[] | undefined;
+
+    suiteSetup(function() {
+      const workspaceDir = vscode.workspace.workspaceFolders?.[0].uri.fsPath;
+      if (!workspaceDir || !workspaceDir.includes('test-fixtures')) {
+        this.skip();
+      }
+      floxDir = path.join(workspaceDir, '.flox');
+      fs.mkdirSync(path.join(floxDir, 'env'), { recursive: true });
+      fs.writeFileSync(path.join(floxDir, 'env', 'manifest.toml'), `
+version = 1
+
+[services]
+auto-start = true
+web.command = "${web.command}"
+worker.command = "sleep 1000"
+`);
+    });
+
+    setup(() => {
+      shownItems = undefined;
+      (vscode.window as any).showQuickPick = async (items: vscode.QuickPickItem[]) => {
+        shownItems = items;
+        return undefined; // Dismiss the picker
+      };
+    });
+
+    teardown(() => {
+      (vscode.window as any).showQuickPick = originalShowQuickPick;
+    });
+
+    suiteTeardown(() => {
+      if (floxDir) {
+        fs.rmSync(floxDir, { recursive: true, force: true });
+      }
+    });
+
+    // The extension reloads the manifest from a file watcher, which can miss files
+    // created together with their directory: write the lock on every try.
+    async function pickerItems(command: string) {
+      const deadline = Date.now() + 10000;
+      while ((shownItems?.length ?? 0) < 2 && Date.now() < deadline) {
+        fs.writeFileSync(path.join(floxDir, 'env', 'manifest.lock'), lock);
+        await vscode.commands.executeCommand(command);
+        await new Promise(resolve => setTimeout(resolve, 200));
+      }
+      return shownItems?.map(({ label, description }) => ({ label, description }));
+    }
+
+    test('flox.serviceStart should list the services', async () => {
+      assert.deepStrictEqual(await pickerItems('flox.serviceStart'), [
+        { label: 'web', description: 'python3 -m http.server' },
+        { label: 'worker', description: 'sleep 1000' },
+      ]);
+    });
+
+    test('flox.serviceRestart should list the services with their status', async () => {
+      assert.deepStrictEqual(await pickerItems('flox.serviceRestart'), [
+        { label: 'web', description: '( Not started ) python3 -m http.server' },
+        { label: 'worker', description: '( Not started ) sleep 1000' },
+      ]);
     });
   });
 

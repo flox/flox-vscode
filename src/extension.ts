@@ -622,13 +622,11 @@ export async function activate(context: vscode.ExtensionContext) {
     // Select a service to start
     if (!service) {
       var services: vscode.QuickPickItem[] = [];
-      if (env?.manifest?.manifest?.services) {
-        for (const s of env.manifest.manifest.services) {
-          services.push({
-            label: s.name,
-            description: s?.command,
-          });
-        }
+      for (const name of env.getMergedServiceNames()) {
+        services.push({
+          label: name,
+          description: env.getServiceCommand(name),
+        });
       }
       if (services.length === 0) {
         env.displayMsg("No services to start.");
@@ -714,18 +712,12 @@ export async function activate(context: vscode.ExtensionContext) {
     // Select a service to start
     if (!service) {
       var services: vscode.QuickPickItem[] = [];
-      if (env?.manifest?.manifest?.services) {
-        for (const s of env.manifest.manifest.services) {
-          var status = "Not started";
-          if (env?.servicesStatus && env.servicesStatus.get(s.name)) {
-            const serviceStatus = env.servicesStatus.get(s.name);
-            status = serviceStatus?.status || "Not started";
-          }
-          services.push({
-            label: s.name,
-            description: `( ${status} ) ${s?.command}`,
-          });
-        }
+      for (const name of env.getMergedServiceNames()) {
+        const status = env.servicesStatus?.get(name)?.status || "Not started";
+        services.push({
+          label: name,
+          description: `( ${status} ) ${env.getServiceCommand(name) ?? ''}`,
+        });
       }
       if (services.length === 0) {
         env.displayMsg("No services to restart.");
