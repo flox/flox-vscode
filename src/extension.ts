@@ -112,6 +112,10 @@ export async function activate(context: vscode.ExtensionContext) {
   const autoActivate = context.workspaceState.get<boolean | undefined>('flox.autoActivate');
   const cachedEnv = context.workspaceState.get<Record<string, string>>('flox.previousActivatedEnv');
 
+  // Snapshot the environment before early restoration mutates process.env:
+  // terminals start from this baseline, and `flox activate` must spawn with it.
+  const originalEnv = { ...process.env } as Record<string, string>;
+
   if (cachedEnv && Object.keys(cachedEnv).length > 0 && (justActivated || autoActivate === true)) {
     // Apply cached env vars to process.env synchronously
     for (const [key, value] of Object.entries(cachedEnv)) {
@@ -128,6 +132,7 @@ export async function activate(context: vscode.ExtensionContext) {
   const settingsView = new SettingsView();
 
   const env = new Env(context, undefined, output);
+  env.originalEnvVars = originalEnv;
 
   // MCP provider instance
   let mcpProvider: FloxMcpProvider | undefined;
