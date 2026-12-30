@@ -381,6 +381,125 @@ nested = { a = "1", b = "2" }
       assert.ok(Object.keys(env.originalEnvVars).length > 0);
       env.dispose();
     });
+
+    test('should apply cached vars to terminal collection when originalEnvVars was snapshotted before early restore', async () => {
+      const workspaceUri = vscode.Uri.file(tempDir);
+      const env = new Env(mockContext, workspaceUri);
+
+      const savedFloxEnv = process.env.FLOX_ENV;
+      const savedFoo = process.env.FLOX_TEST_CACHED_FOO;
+      try {
+        // Snapshot baseline before early restoration mutates process.env
+        const baseline = { ...process.env } as { [key: string]: string };
+        delete baseline.FLOX_ENV;
+        delete baseline.FLOX_TEST_CACHED_FOO;
+        env.originalEnvVars = baseline;
+
+        // Simulate early cached env restoration on startup
+        process.env.FLOX_ENV = '/mock/flox/env';
+        process.env.FLOX_TEST_CACHED_FOO = 'bar';
+
+        await env.applyEnvironmentVariables({
+          ...baseline,
+          FLOX_ENV: '/mock/flox/env',
+          FLOX_TEST_CACHED_FOO: 'bar',
+        });
+
+        assert.strictEqual(
+          mockContext.environmentVariableCollection.get('FLOX_ENV')?.value,
+          '/mock/flox/env'
+        );
+        assert.strictEqual(
+          mockContext.environmentVariableCollection.get('FLOX_TEST_CACHED_FOO')?.value,
+          'bar'
+        );
+      } finally {
+        if (savedFloxEnv === undefined) {
+          delete process.env.FLOX_ENV;
+        } else {
+          process.env.FLOX_ENV = savedFloxEnv;
+        }
+        if (savedFoo === undefined) {
+          delete process.env.FLOX_TEST_CACHED_FOO;
+        } else {
+          process.env.FLOX_TEST_CACHED_FOO = savedFoo;
+        }
+        env.dispose();
+      }
+    });
+
+    test('should spawn flox activate with originalEnvVars instead of early-restored process.env', async function() {
+      if (process.platform === 'win32') {
+        this.skip();
+        return;
+      }
+
+      const binDir = path.join(tempDir, 'bin');
+      fs.mkdirSync(binDir, { recursive: true });
+      const fakeFlox = path.join(binDir, 'flox');
+      fs.writeFileSync(
+        fakeFlox,
+        '#!/usr/bin/env bash\nwhile [ "$1" != "--" ] && [ $# -gt 0 ]; do shift; done\nshift\nexport FLOX_ENV="/mock/flox/env"\nexec "$@"\n',
+        { mode: 0o755 }
+      );
+
+      const repoRoot = path.resolve(__dirname, '..', '..', '..');
+      const ctx = createMockExtensionContext(repoRoot);
+      const workspaceUri = vscode.Uri.file(tempDir);
+      const env = new Env(ctx, workspaceUri);
+
+      const savedPath = process.env.PATH;
+      const savedStale = process.env.FLOX_TEST_STALE_VAR;
+      const savedFloxEnv = process.env.FLOX_ENV;
+      try {
+        const baseline = {
+          ...process.env,
+          PATH: `${binDir}:${process.env.PATH || ''}`,
+        } as { [key: string]: string };
+        delete baseline.FLOX_TEST_STALE_VAR;
+        delete baseline.FLOX_ENV;
+        env.originalEnvVars = baseline;
+
+        // Simulate early cached env restoration polluting process.env with a removed var
+        process.env.PATH = baseline.PATH;
+        process.env.FLOX_TEST_STALE_VAR = 'removed_from_manifest';
+        process.env.FLOX_ENV = '/mock/flox/env';
+
+        await new Promise<void>((resolve, reject) => {
+          env.spawnActivateProcess(resolve, reject);
+        });
+
+        assert.strictEqual(env.activatedEnvVars['FLOX_TEST_STALE_VAR'], undefined);
+        assert.strictEqual(
+          ctx.environmentVariableCollection.get('FLOX_TEST_STALE_VAR'),
+          undefined
+        );
+        assert.strictEqual(
+          ctx.environmentVariableCollection.get('FLOX_ENV')?.value,
+          '/mock/flox/env'
+        );
+      } finally {
+        if (env.floxActivateProcess && !env.floxActivateProcess.killed) {
+          env.floxActivateProcess.kill('SIGKILL');
+        }
+        if (savedPath === undefined) {
+          delete process.env.PATH;
+        } else {
+          process.env.PATH = savedPath;
+        }
+        if (savedStale === undefined) {
+          delete process.env.FLOX_TEST_STALE_VAR;
+        } else {
+          process.env.FLOX_TEST_STALE_VAR = savedStale;
+        }
+        if (savedFloxEnv === undefined) {
+          delete process.env.FLOX_ENV;
+        } else {
+          process.env.FLOX_ENV = savedFloxEnv;
+        }
+        env.dispose();
+      }
+    });
   });
 
   /**

@@ -14,11 +14,11 @@ function appendInvocationSource(
 }
 
 /** Build env for flox subprocess calls with invocation source set. */
-function floxInvocationEnv(): NodeJS.ProcessEnv {
+function floxInvocationEnv(base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
   return {
-    ...process.env,
+    ...base,
     FLOX_INVOCATION_SOURCE: appendInvocationSource(
-      process.env.FLOX_INVOCATION_SOURCE,
+      base.FLOX_INVOCATION_SOURCE,
       'vscode.plugin'
     ),
   };
@@ -1021,7 +1021,9 @@ export default class Env implements vscode.Disposable {
     this.log(`Starting flox activate process...`);
 
     this.floxActivateProcess = spawn('flox', ['activate', '--dir', this.workspaceUri?.fsPath || '', '--', activateScript.fsPath], {
-      env: floxInvocationEnv(),
+      env: floxInvocationEnv(
+        Object.keys(this.originalEnvVars).length > 0 ? this.originalEnvVars : process.env
+      ),
       cwd: this.workspaceUri?.fsPath || '',
       stdio: ['pipe', 'pipe', 'pipe', 'ipc'],
       detached: false, // Keep as child process so it dies with the parent
